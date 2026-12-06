@@ -73,6 +73,18 @@ These are reference values. For branded products you buy often, add your own foo
 
 Runs on the phone with no AI service. It reads a plain-English request (muscles, time, goal, soreness, pain, kit limits, "improve my bench"), works out weekly sets per muscle (main muscles count 1 set, helpers half) and recovery from logged sessions, then picks exercises from the library for your kit. It rotates exercises away from the last session for the same muscles, and learns from what you log and what you swap out. Loads use double progression: weight goes up when every set hits the top of the rep range, and when the rep range changes it converts through an estimated max (Epley, counting RIR). Weight caps come from "Your kit" under Train › Muscles. If you mention pain, it leaves out exercises that load that area and suggests getting it checked; it never prescribes rehab.
 
+## Training plans
+
+Week tab › **Create a training plan** builds a block of 1, 4 or 8 weeks. You pick the goal (build muscle, get stronger, fitness), your training days, session length and split; each day's session is built from the exercise library using only your kit (Train › Muscles › Your kit). Before starting you can swap, add or remove exercises, shuffle a day, or use one of your own workouts for a day.
+
+Weeks progress in a 4-week cycle: **Settle in** (one extra rep in reserve), **Build**, **Push** (an extra set on the first two exercises, closer to failure) and an optional **Deload** (half the sets at about 90% of the weight). Weights aren't stored in the plan: each day works them out from what you've logged, with the same double progression as the workout generator. The plan sets each day's workout until it ends; changing a single day on Today still works, and outside a plan the weekly split applies. Ending a plan keeps everything you've logged.
+
+Plans are stored as `settings/prog-<id>` records (the `settings` kind is already allowed by the database, so no schema change is needed).
+
+## Exercise pictures
+
+Library exercises show start and finish photos, step-by-step instructions and a muscle map (`data/exercise-media.js`, images in `img/ex/`). Photos come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) by yuhonas, released into the public domain. Only photos showing kit you own are used; some show a close variation and are labelled that way. Exercises without a suitable photo show a muscle map instead.
+
 ## Meal plans and shopping (planner.js)
 
 Plans a week from the meal ideas and saved recipes: your usual weekday breakfast, a cooked weekend breakfast, seven different dinners (favourites and liked dishes weighted up, last week's dropped down), and leftovers for lunch after batch-cook dinners. Portions are worked out per person so each lands near their own target from the same pot; a second person can be set to eat only some meals at home, and their target is then their share for those meals (25/30/35/10%). The shopping list merges every ingredient the plan needs, scaled to what's actually cooked, grouped by aisle, with "have it" and "got it" ticks. No prices are shown, because there's no reliable free UK price source. Plans are stored as `plans/<monday>` records.

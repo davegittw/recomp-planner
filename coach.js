@@ -427,6 +427,45 @@ window.Coach = (function () {
     const L = loadPlan(x, H, sch, P);
     return { exId: x.id, name: x.name, pm: x.pm, sm: x.sm, load: x.load, kind: x.kind, cue: x.cue, equip: x.equip, sets: sch.sets, reps: sch.reps, rir: sch.rir, rest: sch.rest, timed: !!sch.timed, weight: L.weight, aim: L.aim, last: L.last, note: L.note, progress: L.progress, pr: prs(H, x.id), why: "Swapped in." };
   }
+  /* ---------- training plans ---------- */
+  // Day types a plan is built from. Each is a set of muscles; the session is picked from your kit.
+  const DAY_TYPES = {
+    push: { n: "Push", tag: "push", ms: ["chest", "frontdelt", "sidedelt", "triceps"] },
+    pull: { n: "Pull", tag: "pull", ms: ["lats", "upperback", "reardelt", "biceps"] },
+    legs: { n: "Legs", tag: "legs", ms: ["quads", "glutes", "hams", "calves", "abs"] },
+    upper: { n: "Upper", tag: "upper", ms: ["chest", "lats", "upperback", "sidedelt", "biceps", "triceps"] },
+    lower: { n: "Lower", tag: "lower", ms: ["quads", "glutes", "hams", "calves", "abs"] },
+    full: { n: "Full body", tag: "full", ms: ["quads", "glutes", "hams", "chest", "lats", "upperback", "sidedelt"] },
+  };
+  // Splits that suit each number of training days, best first
+  const SPLITS = {
+    1: [["full", ["full"]]],
+    2: [["full", ["full", "full"]], ["ul", ["upper", "lower"]]],
+    3: [["full", ["full", "full", "full"]], ["ppl", ["push", "pull", "legs"]]],
+    4: [["ul", ["upper", "lower", "upper", "lower"]], ["full", ["full", "full", "full", "full"]]],
+    5: [["pplul", ["push", "pull", "legs", "upper", "lower"]], ["ul", ["upper", "lower", "upper", "lower", "full"]]],
+    6: [["ppl", ["push", "pull", "legs", "push", "pull", "legs"]], ["ul", ["upper", "lower", "upper", "lower", "upper", "lower"]]],
+    7: [["ppl", ["push", "pull", "legs", "push", "pull", "legs", "full"]]],
+  };
+  const SPLIT_NAMES = { full: "Full body", ul: "Upper / lower", ppl: "Push / pull / legs", pplul: "PPL + upper / lower" };
+  // One session for a plan day. History is left out so it isn't shaped by how tired you are today;
+  // `avoid` steers a second day of the same type (e.g. Push B) towards different exercises.
+  function planSession(type, opts) {
+    const T = DAY_TYPES[type] || DAY_TYPES.full, avoid = opts.avoid || [];
+    const dislikes = Object.assign({}, opts.dislikes || {}); avoid.forEach(id => { dislikes[id] = Math.max(dislikes[id] || 0, 3); });
+    const R = { text: T.n, muscles: T.ms.slice(), minutes: opts.minutes || 45, goal: opts.goal || "build", sore: [], pain: [], painText: null, focus: null, only: null, exclude: [], strengthenLowBack: false, auto: false, notes: [] };
+    const g = generate({ request: R, days: {}, userEx: opts.userEx, today: opts.today, profile: opts.profile, favourites: opts.favourites, dislikes, seed: opts.seed });
+    return g.items.map(it => ({ exId: it.exId, sets: it.sets, reps: it.reps, rir: it.rir, rest: it.rest, timed: !!it.timed, kind: it.kind }));
+  }
+  // Weight and aim for one exercise at a given prescription, from your logged history
+  function prescribe(exId, sch, input) {
+    const exPool = pool(input.userEx), x = exPool.get(exId); if (!x) return { weight: null, aim: null, last: null, note: null };
+    const H = input.H || history(input.days, exPool, input.today), P = Object.assign({ dbMax: 25, bbMax: 90, dbStep: 2, bbStep: 2.5 }, input.profile || {});
+    const L = loadPlan(x, H, { sets: sch.sets, reps: sch.reps, rir: sch.rir == null || sch.rir === "" ? null : +sch.rir }, P);
+    return { weight: L.weight, aim: L.aim, last: L.last, note: L.note, progress: L.progress, load: x.load, step: step(x.load, P) };
+  }
+  function historyFor(days, userEx, today) { return history(days, pool(userEx), today); }
+
   // Weekly muscle summary for the body map
   function weekly(days, userEx, today) {
     const H = history(days, pool(userEx), today), out = {};
@@ -443,5 +482,6 @@ window.Coach = (function () {
     return opts.map(([n, ms]) => ({ n, ms, rec: ms.reduce((a, m) => a + recovery(H, m, today, []), 0) / ms.length, vol: ms.reduce((a, m) => a + H.muscle[m].week / M[m].wk[0], 0) / ms.length }))
       .map(o => ({ ...o, s: o.rec * 2 - o.vol })).sort((a, b) => b.s - a.s);
   }
-  return { M, ALL, nameOf, listNames, parse, generate, alternatives, prescribeSwap, weekly, personalBests, suggestions, e1rm, musclesIn, metaFor, pool };
+  return { M, ALL, nameOf, listNames, parse, generate, alternatives, prescribeSwap, weekly, personalBests, suggestions, e1rm, musclesIn, metaFor, pool,
+    DAY_TYPES, SPLITS, SPLIT_NAMES, planSession, prescribe, historyFor, scheme };
 })();

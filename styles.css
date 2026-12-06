@@ -443,3 +443,75 @@ ul.ing{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 ul.ing li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14.5px}
 ul.ing li .num{color:var(--muted);text-align:right;white-space:nowrap}
 .method{font-size:15px;line-height:1.55}
+
+/* ---------- exercise pictures ---------- */
+.exthumb{flex:none;width:64px;height:52px;border-radius:14px;overflow:hidden;background:#fff;border:0;padding:0;display:block;box-shadow:var(--shadow-sm);position:relative}
+.exthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.exthumb.map{background:var(--sunk);padding:3px 2px}
+.exthumb .bodymap,.gi-h .exthumb svg{width:100%;height:100%;max-width:none}
+.exthumb .bodymap .mus{cursor:default}
+.ex-h{grid-template-columns:64px 1fr}
+.librow{align-items:center}
+.li .exthumb{width:52px;height:42px;border-radius:12px}
+.exfig{margin:0;display:flex;flex-direction:column;gap:8px}
+.exfig .frames{position:relative;aspect-ratio:3/2;border-radius:18px;overflow:hidden;background:#fff;box-shadow:var(--shadow-sm)}
+.exfig .frames img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.exfig .frames .f2{animation:exflip 3s ease-in-out infinite}
+.exfig figcaption{display:flex;gap:12px;align-items:center;font-size:12.5px;color:var(--muted);font-weight:600}
+.exph i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--faint);margin-right:5px;vertical-align:0}
+.exph.a i{animation:exdotA 3s ease-in-out infinite} .exph.b i{animation:exdotB 3s ease-in-out infinite}
+.exsim{margin-left:auto;font-weight:500;font-size:12px;background:var(--sunk);border-radius:99px;padding:3px 9px}
+.exfig.map{background:var(--sunk);border-radius:18px;padding:14px;gap:6px}
+.exfig.map .bodymap{max-width:300px}
+@keyframes exflip{0%,38%{opacity:0}50%,88%{opacity:1}100%{opacity:0}}
+@keyframes exdotA{0%,38%,100%{background:var(--accent)}50%,88%{background:var(--faint)}}
+@keyframes exdotB{0%,38%,100%{background:var(--faint)}50%,88%{background:var(--accent)}}
+@media (prefers-reduced-motion: reduce){
+  .exfig .frames{aspect-ratio:3/1;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}
+  .exfig .frames img{position:static;background:#fff}
+  .exfig .frames .f2{animation:none}
+  .exph i{animation:none!important;background:var(--accent)!important}
+}
+.exmus{display:flex;flex-direction:column;gap:4px;font-size:14.5px}
+.exmus .label{display:inline;margin-right:6px}
+.exmap .bodymap{max-width:230px}
+.excue{font-size:15px;line-height:1.45;background:var(--accent-soft);border-radius:14px;padding:10px 12px}
+.exsteps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14.5px;line-height:1.45}
+.lvfig .exfig .frames{aspect-ratio:16/9}
+
+/* ---------- training plans ---------- */
+.pill.upper{color:var(--p)} .pill.lower{color:#2E9C73} .pill.full{color:var(--c)} .pill.on{background:var(--ink);color:var(--bg)}
+.progcard h2{font-size:21px}
+.progband{display:block;width:100%;text-align:left;border:0;background:var(--sunk);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.4;color:var(--ink)}
+.progband b{margin-right:4px}
+.progband.deload{background:color-mix(in srgb, var(--f) 16%, var(--surface))}
+.progband.push{background:var(--accent-soft)}
+.pbar{height:8px;border-radius:99px;background:var(--sunk);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.chips.days .chip{min-width:46px;padding-inline:10px}
+.plist{display:flex;flex-direction:column}
+.pirow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);min-width:0}
+.pirow:first-child{border-top:0}
+.pirow .main{flex:1;min-width:0}
+.pirow .nm{font:400 16px/1.25 var(--display)}
+.pirow .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.linkrow{border:0;background:none;padding:0;text-align:left;color:var(--ink)}
+.cal{display:flex;flex-direction:column;gap:5px}
+.calrow{display:grid;grid-template-columns:58px repeat(7,1fr);gap:4px;align-items:stretch}
+.calrow.head span{text-align:center;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em}
+.calrow .wl{display:flex;flex-direction:column;justify-content:center;font-size:12px;line-height:1.15}
+.calrow .wl small{color:var(--muted);font-size:10.5px}
+.calrow.cur .wl b{color:var(--accent)}
+.calc{position:relative;border:0;border-radius:11px;min-height:50px;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--sunk);color:var(--muted);font-size:10.5px;font-weight:600;line-height:1.1}
+.calc .dn{font:500 13px var(--display);color:var(--ink)}
+.calc .tn{text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:2px}
+.calc .tn svg{width:15px;height:15px}
+.calc.tr{background:var(--surface);box-shadow:var(--shadow-sm)}
+.calc.tr.push,.calc.tr.upper{color:var(--p)} .calc.tr.pull{color:var(--f)} .calc.tr.legs,.calc.tr.lower{color:#2E9C73} .calc.tr.full{color:var(--c)}
+.calc.done{background:linear-gradient(135deg,var(--accent2),var(--accent));color:#fff}
+.calc.done .dn{color:#fff}
+.calc.miss{opacity:.55}
+.calc.today{outline:2px solid var(--ink);outline-offset:1px}
+.calc .ovr{position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.calc.rest{background:transparent}
+.calc.done .tn,.calc.done .dn{color:#fff}
