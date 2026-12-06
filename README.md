@@ -89,6 +89,8 @@ Week tab › **Create a training plan** builds a block of 1, 4 or 8 weeks. You p
 
 Weeks progress in a 4-week cycle: **Settle in** (one extra rep in reserve), **Build**, **Push** (an extra set on the first two exercises, closer to failure) and an optional **Deload** (half the sets at about 90% of the weight). Weights aren't stored in the plan: each day works them out from what you've logged, with the same double progression as the workout generator. The plan sets each day's workout until it ends; changing a single day on Today still works, and outside a plan the weekly split applies. Ending a plan keeps everything you've logged.
 
+**12-week muscle plan** (Plan tab › *Build my 12-week muscle plan*, or choose 12 weeks and *Supersets* in the builder): 5 days (Sun push, Mon pull, Tue legs, Thu upper, Fri lower), 6 exercises a session in a fixed shape: A and B are the main lifts done on their own, then supersets C1 + C2 and D1 + D2 that pair opposite or unrelated muscles. 3 sets each (4 on A and B in the harder weeks), main lifts 6–10 reps, the rest 10–15, all 1–3 reps short of failure. Two 6-week blocks: settle in, build, build, push, push, deload. Block 2 keeps the main lifts and rotates the rest. Slot choices live in `Coach.HYPER` (coach.js). In workout mode, ticking a superset set jumps to its partner with a short rest.
+
 Plans are stored as `settings/prog-<id>` records (the `settings` kind is already allowed by the database, so no schema change is needed).
 
 ## Exercise pictures

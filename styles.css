@@ -680,3 +680,13 @@ input.bare{flex:1;min-width:0;background:transparent!important;border:0!importan
 .habgrid{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
 .coach .ctitle,.ctitle{font:600 20px/1.25 var(--body)}
 .coach{border-radius:var(--r)}
+.slab{display:inline-grid;place-items:center;min-width:26px;height:20px;padding:0 5px;margin-right:8px;border-radius:6px;background:var(--sunk);color:var(--muted);font:700 11.5px/1 var(--body);vertical-align:2px}
+.slab.ss{background:var(--accent-soft);color:var(--accent)}
+.sshead{font-size:12px;font-weight:600;color:var(--accent);padding:10px 0 2px;border-top:1px solid var(--line)}
+.plist>.sshead:first-child{border-top:0}
+.pirow.ss{border-left:3px solid var(--accent-soft);padding-left:10px;border-top-color:transparent}
+.sshead + .pirow.ss{border-top:0}
+.ssnote{font-size:12px;font-weight:600;color:var(--accent);margin-bottom:2px}
+.ctitle .slab{vertical-align:4px}
+.restcard:not(.idle) .btn,.sbody .restcard:not(.idle) .btn{background:color-mix(in srgb,var(--bg) 16%,transparent)!important;color:var(--bg)!important;box-shadow:none}
+.restcard.idle .btn,.sbody .restcard.idle .btn{background:var(--sunk);color:var(--ink)}

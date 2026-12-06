@@ -194,7 +194,7 @@ function vToday(){
       const e=exInfo(it.exId); const rows=(d.log||{})[it.exId]; const n=rows?rows.length:(Number(it.sets)||0);
       const last=lastPerf(it.exId,date);
       h+=`<div class="ex"><div class="ex-h">${exThumb(it.exId)}
-        <div style="min-width:0"><div class="fname">${esc(e?e.name:"Removed exercise")}</div><div class="tgt">${esc(tgtLine(it))}${it.rir!=null&&it.rir!==""&&wf.prog?` · RIR ${esc(it.rir)}`:""}</div>${wf.prog&&it.aim?`<div class="gi-aim">${esc(it.aim)}</div>`:""}
+        <div style="min-width:0">${it.ss?`<div class="ssnote">Superset ${esc(it.ss)} with ${esc(exName(((wf.w.items||[]).find(x=>x.ss===it.ss&&x.exId!==it.exId)||{}).exId))}</div>`:""}<div class="fname">${labPill(it)}${esc(e?e.name:"Removed exercise")}</div><div class="tgt">${esc(tgtLine(it))}${it.rir!=null&&it.rir!==""&&wf.prog?` · RIR ${esc(it.rir)}`:""}</div>${wf.prog&&it.aim?`<div class="gi-aim">${esc(it.aim)}</div>`:""}
         ${last?`<div class="last">Last ${fmtDate(last.date)} · <span class="num">${esc(setsText(last.rows))}</span></div>`:""}</div></div>
       <div class="sets">`;
       for(let i=0;i<n;i++){ const r=rows&&rows[i]||{};
@@ -1022,7 +1022,8 @@ function renderLive(s){
   h+=`<div class="lvdots" role="tablist">${items.map((x,i)=>{ const r=(d.log||{})[x.exId]||[], n=r.length||Number(x.sets)||0, dn=r.filter(y=>y.done).length;
       return `<button class="lvdot ${i===s.idx?"on":""} ${n&&dn>=n?"done":""}" data-act="liveGo" data-i="${i}" aria-label="Exercise ${i+1}: ${esc((exInfo(x.exId)||{}).name||"")}">${n&&dn>=n?ICON.check:i+1}</button>`; }).join("")}</div>`;
   h+=`<div class="card lvex"><div class="small muted">Exercise ${s.idx+1} of ${items.length} · ${prog.done}/${prog.total} sets done</div>
-    <div class="ctitle">${esc(e.name)}</div><div class="tgt">${esc(tgtLine(it))}${it.rir!=null&&it.rir!==""?` · stop with ${esc(it.rir)} in reserve`:""}</div>
+    ${it.ss?`<div class="ssnote">Superset ${esc(it.ss)}: alternate sets with ${esc(exName((items.find(x=>x.ss===it.ss&&x.exId!==it.exId)||{}).exId))}. It switches for you when you tick a set.</div>`:""}
+    <div class="ctitle">${labPill(it)}${esc(e.name)}</div><div class="tgt">${esc(tgtLine(it))}${it.rir!=null&&it.rir!==""?` · stop with ${esc(it.rir)} in reserve`:""}</div>
     ${it.aim?`<div class="gi-aim">${esc(it.aim)}</div>`:""}
     ${last?`<div class="small muted">Last ${fmtDate(last.date)} · <span class="num">${esc(setsText(last.rows))}</span></div>`:""}
     ${exMedia(it.exId)?`<div class="lvfig">${exFigure(it.exId)}</div>`:""}
@@ -1127,6 +1128,12 @@ Object.assign(A, {
   liveTick(b){ unlockAudio(); const s=top(), it=liveItems(s.date)[s.idx], rows=ensureLog(s.date, it.exId), r=rows[+b.dataset.i];
     if(!r.done){ if(r.w===""&&Number(it.weight)) r.w=String(it.weight); if(r.r==="") r.r=firstRep(it.reps); }
     r.done=!r.done; queueSave("days/"+s.date);
+    if(r.done && it.ss){ const items=liveItems(s.date), j=items.findIndex(x=>x.ss===it.ss&&x.exId!==it.exId);
+      if(j>=0){ const mate=items[j], mr=(day(s.date).log||{})[mate.exId]||[], mDone=mr.filter(x=>x.done).length, mSets=Math.max(mr.length, Number(mate.sets)||0);
+        const left=rows.filter(x=>!x.done).length;
+        if(mDone<mSets && mDone<=rows.filter(x=>x.done).length){ s.idx=j; startRest(Number(it.rest)||30); toast(`Now ${exName(mate.exId)}`); render(); return; }
+        if(left===0 && mDone>=mSets){ const nx=Math.max(s.idx,j)+1; if(nx<items.length){ startRest(Math.max(60, Number(mate.rest)||90)); toast("Superset done. Rest, then next."); s.idx=nx; render(); return; } }
+        startRest(Math.max(Number(it.rest)||30, Number(mate.rest)||90)); if(left>0 && s.idx!==Math.min(s.idx,j)){ s.idx=Math.min(s.idx,j); } render(); return; } }
     if(r.done){ const left=rows.filter(x=>!x.done).length; const items=liveItems(s.date);
       if(left===0 && s.idx<items.length-1){ startRest(Math.max(60, Number(it.rest)||90)); toast("Exercise done. Rest, then next."); s.idx++; }
       else if(left>0 || s.idx<items.length-1) startRest(Number(it.rest)||90); }
@@ -1669,15 +1676,19 @@ function progList(){ return Object.values(S.progs||{}).filter(p=>p&&p.id).sort((
 function progFor(date){ return progList().find(p=>date>=p.start && date<=progEnd(p) && !(p.ended && date>=p.ended)) || null; }
 function progCurrent(){ const t=TODAY(); return progFor(t) || progList().find(p=>p.start>t && !p.ended) || null; }
 function progWeekNo(p, date){ return Math.floor((parse(date)-parse(p.start))/(7*86400000))+1; }
+function progBlock(p){ return p.block || 4; }
 function progPhase(p, w){
-  if(p.weeks<=1) return "base"; const b=((w-1)%4)+1;
-  if(b===4) return p.deload!==false && p.weeks>=4 ? "deload" : "push";
-  return ["settle","build","push"][b-1];
+  if(p.weeks<=1) return "base"; const bl=progBlock(p), b=((w-1)%bl)+1;
+  const seq = bl===6 ? ["settle","build","build","push","push","deload"] : ["settle","build","push","deload"];
+  const ph=seq[b-1]||"build";
+  if(ph==="deload" && !(p.deload!==false && p.weeks>=bl)) return "push";
+  return ph;
 }
+function progTypesFor(p, w){ if(p.blockTypes&&p.blockTypes.length){ const i=Math.max(0,Math.min(p.blockTypes.length-1, Math.floor((w-1)/progBlock(p)))); return p.blockTypes[i]; } return p.types; }
 function progAdjust(it, ph, idx){
   const o=Object.assign({}, it); let rir=it.rir==null||it.rir===""?null:+it.rir;
   if(ph==="settle" && rir!=null) rir=Math.min(4, rir+1);
-  if(ph==="push"){ if(idx<2 && !it.timed) o.sets=(+it.sets||3)+1; if(rir!=null) rir=Math.max(it.kind==="i"?0:1, rir-1); }
+  if(ph==="push"){ if((it.lab?["A","B"].includes(it.lab):idx<2) && !it.timed) o.sets=Math.min(it.lab?4:9,(+it.sets||3)+1); if(rir!=null) rir=Math.max(it.kind==="i"?0:1, rir-1); }
   if(ph==="deload"){ o.sets=Math.max(1, Math.ceil((+it.sets||2)/2)); if(rir!=null) rir=3; }
   o.rir=rir; return o;
 }
@@ -1690,16 +1701,16 @@ function progDay(date){
   const p=progFor(date); if(!p) return null;
   const key=date+"|"+p.id+"|"+(p.rev||0);
   if(progCache.has(key)) return progCache.get(key);
-  const w=progWeekNo(p,date), ph=progPhase(p,w), ti=(p.schedule||{})[wd(date)];
+  const w=progWeekNo(p,date), ph=progPhase(p,w), ti=(p.schedule||{})[wd(date)], TY=progTypesFor(p,w);
   let out;
-  if(ti==null || !p.types[ti]) out={ rest:true, p, week:w, phase:ph };
+  if(ti==null || !TY[ti]) out={ rest:true, p, week:w, phase:ph };
   else {
-    const t=p.types[ti], H=Coach.historyFor(S.days, S.ex, addDays(date,-1));
+    const t=TY[ti], H=Coach.historyFor(S.days, S.ex, addDays(date,-1));
     const items=progTypeItems(t).map((it,i)=>{ const a=progAdjust(it, ph, i);
       const L=Coach.prescribe(a.exId, a, { H, userEx:S.ex, profile:profile() });
       let wt=+it.weight||L.weight||0;
       if(ph==="deload" && wt){ const st=L.step||2.5; wt=Math.max(st, Math.round(wt*0.9/st)*st); }
-      return { exId:a.exId, sets:a.sets, reps:a.reps, rir:a.rir, rest:a.rest, timed:!!a.timed, weight:wt,
+      return { exId:a.exId, lab:it.lab||null, ss:it.ss||null, sets:a.sets, reps:a.reps, rir:a.rir, rest:a.rest, timed:!!a.timed, weight:wt,
         aim: ph==="deload" ? (wt?`Deload: ${n1(wt)} kg, easy sets.`:"Deload: easy sets, well short of failure.") : (L.aim||L.note||""), last:L.last }; });
     out={ rest:false, p, week:w, phase:ph, type:t, ti, tag:t.tag||"other", title:progTypeName(t), items };
   }
@@ -1711,16 +1722,32 @@ function progNewDraft(){
   const n=Math.max(2,Math.min(6,Number(profile().weeklySessions)||4)), t=TODAY();
   const goal=(S.settings.goal||{}).phase==="strength"?"strength":"build";
   return { id:null, name:"", goal, days:progDefaultDays(n), minutes:Number(profile().typicalMin)||45, weeks:4,
-    start: wd(t)<=2 ? monday(t) : addDays(monday(t),7), split:null, deload:true, types:null, schedule:null };
+    start: wd(t)<=2 ? monday(t) : addDays(monday(t),7), split:null, deload:true, types:null, schedule:null, style:"hyper" };
 }
 function progSplitOpts(d){ return Coach.SPLITS[d.days.length]||Coach.SPLITS[3]; }
+function progDayOrder(days){ const ds=days.slice().sort((a,b)=>a-b); if(ds.includes(6)&&!ds.includes(5)) return [6].concat(ds.filter(x=>x!==6)); return ds; }
 function progBuildTypes(d){
+  if(d.style==="hyper") return progBuildHyper(d);
   const opts=progSplitOpts(d), sp=(opts.find(o=>o[0]===d.split)||opts[0]); d.split=sp[0];
-  const days=d.days.slice().sort((a,b)=>a-b), seen={}, used={};
+  const days=progDayOrder(d.days), seen={}, used={};
   d.types=sp[1].map(k=>{ const T=Coach.DAY_TYPES[k]; seen[k]=(seen[k]||0)+1; return { key:k, n:seen[k], name:T.n, tag:T.tag, source:"gen", items:[] }; });
   const reps={}; sp[1].forEach(k=>reps[k]=(reps[k]||0)+1);
   d.types.forEach(t=>{ if(reps[t.key]>1) t.name+=" "+"ABC"[t.n-1]; t.items=progGen(t, d, used[t.key]||[]); used[t.key]=(used[t.key]||[]).concat(t.items.map(i=>i.exId)); });
   d.schedule={}; days.forEach((day,i)=>d.schedule[day]=i);
+  d.blockTypes=null; d.block=null; d.stale=false;
+}
+function progBuildHyper(d){
+  const opts=progSplitOpts(d), sp=(opts.find(o=>o[0]===d.split)||opts[0]); d.split=sp[0];
+  d.block = d.weeks>=12 ? 6 : 4; const nb=Math.max(1, Math.ceil(d.weeks/d.block));
+  const reps={}; sp[1].forEach(k=>reps[k]=(reps[k]||0)+1);
+  d.blockTypes=[];
+  for(let bi=0; bi<nb; bi++){ const used=new Set(), seen={};
+    d.blockTypes.push(sp[1].map((k,ti)=>{ const T=Coach.DAY_TYPES[k]; seen[k]=(seen[k]||0)+1;
+      const prev=bi>0 ? (d.blockTypes[bi-1][ti]||{}).items : null;
+      return { key:k, n:seen[k], name:T.n+(reps[k]>1?" "+"ABC"[seen[k]-1]:""), tag:T.tag, source:"gen", style:"hyper",
+        items:Coach.hyperSession(k, { userEx:S.ex, profile:profile(), used, prev }) }; })); }
+  d.editBlock=0; d.types=d.blockTypes[0];
+  const days=progDayOrder(d.days); d.schedule={}; days.forEach((day,i)=>d.schedule[day]=i);
   d.stale=false;
 }
 function progGen(t, d, avoid){
@@ -1730,11 +1757,15 @@ function progAutoName(d){ const opts=progSplitOpts(d), sp=opts.find(o=>o[0]===d.
   return `${Coach.SPLIT_NAMES[sp[0]]} · ${d.weeks===1?"1 week":d.weeks+" weeks"}`; }
 function progDaysFor(d, ti){ return Object.entries(d.schedule||{}).filter(([,v])=>v===ti).map(([k])=>DOW[+k]).join(" & "); }
 
+function labPill(it){ return it&&it.lab ? `<span class="slab ${it.ss?"ss":""}">${esc(it.lab)}</span>` : ""; }
+function ssHead(it, items){ if(!it||!it.ss||!/1$/.test(it.lab||"")) return ""; const mate=items.find(x=>x.ss===it.ss&&x!==it);
+  return `<div class="sshead">Superset ${esc(it.ss)} · do a set of each back to back, then rest${mate&&mate.rest?` ${secs(mate.rest)}`:""}</div>`; }
 function progCard(){
   const p=progCurrent(), t=TODAY();
   if(!p) return `<section class="card progcard"><div class="card-h"><h2>Training plan</h2></div>
     <div class="small muted">Plan a week or a whole month in one go. Pick your days and goal; it builds each session from your kit, and the weights move up week by week from what you log.</div>
-    <button class="btn primary block" data-act="progNew">Create a training plan</button>
+    <button class="btn primary block" data-act="progPreset12">Build my 12-week muscle plan</button>
+    <button class="btn block" data-act="progNew">Create a different plan</button>
     ${progList().some(x=>progEnd(x)<t||x.ended)?`<button class="btn block" data-act="progRepeat">Repeat my last plan</button>`:""}</section>`;
   const started=t>=p.start, w=started?progWeekNo(p,t):0, ph=started?progPhase(p,w):null;
   let done=0, plan=0, dueSoFar=0;
@@ -1763,10 +1794,10 @@ function renderProgView(s){
   h+=`</div><div class="small muted">Tap a day to open it. Ticks are sessions with at least one set logged; a dot means you changed that day's workout.</div>`;
   const ph=progPhase(p,cur);
   h+=`<div class="label">Sessions${p.weeks>1?` · week ${cur}${ph!=="base"?" ("+PHASES[ph].n.toLowerCase()+")":""}`:""}</div>`;
-  p.types.forEach((ty,ti)=>{ const dt=(()=>{ for(let i=0;i<7;i++){ if((p.schedule||{})[i]===ti) return addDays(p.start,(cur-1)*7+i); } return p.start; })();
+  progTypesFor(p,cur).forEach((ty,ti)=>{ const dt=(()=>{ for(let i=0;i<7;i++){ if((p.schedule||{})[i]===ti) return addDays(p.start,(cur-1)*7+i); } return p.start; })();
     const ses=progDay(dt), items=ses&&!ses.rest?ses.items:progTypeItems(ty);
     h+=`<section class="card"><div class="card-h"><h2>${esc(progTypeName(ty))}</h2><span class="spacer"></span><span class="pill ${esc(ty.tag||"")}">${progDaysFor(p,ti)||"–"}</span></div>
-      <div class="plist">${items.map(it=>`<div class="pirow">${exThumb(it.exId)}<div class="main"><div class="nm">${esc(exName(it.exId))}</div><div class="sub num">${it.sets} × ${esc(it.reps)}${Number(it.weight)?` · ${n1(it.weight)} kg`:""}${it.rir!=null&&it.rir!==""?` · RIR ${it.rir}`:""}</div></div></div>`).join("")||`<div class="empty">No exercises.</div>`}</div></section>`; });
+      <div class="plist">${items.map(it=>`${ssHead(it, items)}<div class="pirow ${it.ss?"ss":""}">${exThumb(it.exId)}<div class="main"><div class="nm">${labPill(it)}${esc(exName(it.exId))}</div><div class="sub num">${it.sets} × ${esc(it.reps)}${Number(it.weight)?` · ${n1(it.weight)} kg`:""}${it.rir!=null&&it.rir!==""?` · RIR ${it.rir}`:""}</div></div></div>`).join("")||`<div class="empty">No exercises.</div>`}</div></section>`; });
   if(p.weeks>1) h+=`<details class="why"><summary>How the weeks progress</summary><ul>${["settle","build","push"].concat(p.weeks>=4&&p.deload!==false?["deload"]:[]).map(k=>`<li><b>${PHASES[k].n}</b> · ${esc(PHASES[k].note)}</li>`).join("")}</ul>
     <div class="small">${p.weeks>4?"The cycle then repeats, starting from the weights you've reached. ":""}Each session's weights come from what you logged last time: when you hit the top of the rep range on every set, the weight goes up.</div></details>`;
   const finished=t>progEnd(p)||p.ended;
@@ -1783,19 +1814,25 @@ function renderProgBuild(s){
   h+=`<div class="label">Goal</div><div class="chips">${GOALS.map(([k,l])=>chip("pbGoal",k,d.goal===k,l)).join("")}</div>`;
   h+=`<div class="label">Training days · ${n} a week</div><div class="chips days">${DOW.map((x,i)=>chip("pbDay",i,d.days.includes(i),x)).join("")}</div>`;
   h+=`<div class="label">Session length</div><div class="chips">${[30,45,60,75].map(m=>chip("pbMin",m,d.minutes===m,m+" min")).join("")}</div>`;
-  h+=`<div class="label">Length</div><div class="chips">${[[1,"1 week"],[4,"4 weeks · a month"],[8,"8 weeks"]].map(([w,l])=>chip("pbWeeks",w,d.weeks===w,l)).join("")}</div>`;
+  h+=`<div class="label">Length</div><div class="chips">${[[1,"1 week"],[4,"4 weeks"],[8,"8 weeks"],[12,"12 weeks"]].map(([w,l])=>chip("pbWeeks",w,d.weeks===w,l)).join("")}</div>`;
+  h+=`<div class="label">Session style</div><div class="chips">${chip("pbStyle","hyper",d.style==="hyper","Supersets · 6 exercises")}${chip("pbStyle","gen",d.style!=="hyper","Straight sets")}</div>
+    <div class="small muted">${d.style==="hyper"?"Each workout: two main lifts on their own (A, B), then two supersets (C1 + C2, D1 + D2) pairing opposite or unrelated muscles. 3 sets each, 4 on the main lifts in the harder weeks.":"Sessions sized to your time, exercises done one after another."}</div>`;
   if(!s.editing||TODAY()<d.start) h+=`<div class="label">Start</div><div class="chips">${[[thisMon,"This week · "+fmtDate(thisMon).slice(4)],[nextMon,"Next week · "+fmtDate(nextMon).slice(4)]].map(([v,l])=>chip("pbStart",v,d.start===v,l)).join("")}</div>`;
   if(n) h+=`<div class="label">Split</div><div class="chips">${opts.map(([k])=>chip("pbSplit",k,(d.split||opts[0][0])===k,Coach.SPLIT_NAMES[k])).join("")}</div>`;
-  if(d.weeks>=4) h+=`<label class="tog"><input type="checkbox" data-in="pbDeload" ${d.deload!==false?"checked":""}> A lighter deload week every 4th week</label>`;
+  if(d.weeks>=4){ const bl=d.style==="hyper"&&d.weeks>=12?6:4, dw=[]; for(let w=bl; w<=d.weeks; w+=bl) dw.push(w);
+    h+=`<label class="tog"><input type="checkbox" data-in="pbDeload" ${d.deload!==false?"checked":""}> A lighter deload week in week${dw.length>1?"s":""} ${dw.join(dw.length>2?", ":" and ").replace(/, (\d+)$/," and $1")}</label>`; }
   if(!n){ h+=`<div class="empty">Pick at least one training day.</div></div>`; return h; }
   if(!d.types){ h+=`<button class="btn primary block" data-act="pbBuild">Build my sessions</button><div class="small muted">Sessions use only your kit (Train › Muscles › Your kit). You can swap any exercise, or use one of your own workouts for a day, before you start.</div></div>`; return h; }
   if(d.stale) h+=`<div class="banner">You changed the goal or session length. <button class="linkish" data-act="pbBuild">Rebuild the sessions</button> to match, or keep these.</div>`;
+  if(d.blockTypes&&d.blockTypes.length>1){ const bl=d.block||6;
+    h+=`<div class="seg" role="tablist">${d.blockTypes.map((_,i)=>`<button class="${(d.editBlock||0)===i?"on":""}" data-act="pbBlock" data-v="${i}">Weeks ${i*bl+1}–${Math.min(d.weeks,(i+1)*bl)}</button>`).join("")}</div>
+      ${(d.editBlock||0)>0?`<div class="small muted">Same main lifts as block 1, so you can track your strength; the other exercises change to give the muscles something new.</div>`:""}`; }
   h+=`<div class="label">Your week</div>`;
   d.types.forEach((t,ti)=>{
     const items=progTypeItems(t);
     h+=`<section class="card"><div class="card-h"><h2>${esc(progTypeName(t))}</h2><span class="spacer"></span><span class="pill ${esc(t.tag||"")}">${progDaysFor(d,ti)}</span></div>
       <select data-in="pbSource" data-t="${ti}" aria-label="Exercises for ${esc(t.name)}"><option value="gen" ${t.source!=="wo"?"selected":""}>Built for you</option>${sortedBy(S.wo).map(w=>`<option value="${esc(w.id)}" ${t.source==="wo"&&t.woId===w.id?"selected":""}>Use my workout: ${esc(w.name)}</option>`).join("")}</select>
-      <div class="plist">${items.map((it,i)=>`<div class="pirow">${exThumb(it.exId)}<div class="main"><div class="nm">${esc(exName(it.exId))}</div><div class="sub num">${it.sets} × ${esc(it.reps)}${it.rir!=null&&it.rir!==""?` · RIR ${it.rir}`:""} · ${secs(it.rest)} rest</div></div>
+      <div class="plist">${items.map((it,i)=>`${ssHead(it, items)}<div class="pirow ${it.ss?"ss":""}">${exThumb(it.exId)}<div class="main"><div class="nm">${labPill(it)}${esc(exName(it.exId))}</div><div class="sub num">${it.sets} × ${esc(it.reps)}${it.rir!=null&&it.rir!==""?` · RIR ${it.rir}`:""} · ${it.ss&&/1$/.test(it.lab||"")?"straight into the next":secs(it.rest)+" rest"}</div></div>
         ${t.source!=="wo"?`<button class="iconbtn sm" data-act="pbSwap" data-t="${ti}" data-i="${i}" aria-label="Swap ${esc(exName(it.exId))}">${ICON.swap}</button><button class="iconbtn sm" data-act="pbRm" data-t="${ti}" data-i="${i}" aria-label="Remove ${esc(exName(it.exId))}">${ICON.close}</button>`:""}</div>`).join("")||`<div class="empty">No exercises yet.</div>`}</div>
       ${t.source!=="wo"?`<div class="setbtns"><button class="btn ghost" data-act="pbAdd" data-t="${ti}">+ Add exercise</button><span class="spacer"></span><button class="btn ghost" data-act="pbShuffle" data-t="${ti}">Shuffle</button></div>`:`<div class="small muted">Change this workout under Train › Workouts. Weights still progress from what you log.</div>`}</section>`;
   });
@@ -1826,7 +1863,11 @@ Object.assign(A, {
   exView(b){ const use=b.dataset.use; pushSheet(Object.assign({type:"exView", id:b.dataset.id}, use?{useAct:use, useLabel:"Use this exercise"}:{})); },
   exViewUse(){ const s=top(); ui.sheets.pop(); if(A[s.useAct]) A[s.useAct]({dataset:{id:s.id}}); else render(); },
   progNew(){ pushSheet({type:"progBuild", d:progNewDraft()}); },
-  progEdit(b){ const p=S.progs[(b&&b.dataset.id)||((progCurrent()||{}).id)]; if(!p) return; pushSheet({type:"progBuild", editing:true, d:clone(p)}); },
+  progPreset12(){ const d=progNewDraft(); Object.assign(d,{ goal:"build", days:[0,1,3,4,6], minutes:60, weeks:12, style:"hyper", split:"pplul", deload:true, start:addDays(monday(TODAY()), wd(TODAY())===6?7:(wd(TODAY())<=2?0:7)) });
+    progBuildTypes(d); d.name="12-week muscle plan"; pushSheet({type:"progBuild", d}); },
+  progEdit(b){ const p=S.progs[(b&&b.dataset.id)||((progCurrent()||{}).id)]; if(!p) return; const d=clone(p); if(d.blockTypes&&d.blockTypes.length){ d.editBlock=0; d.types=d.blockTypes[0]; } pushSheet({type:"progBuild", editing:true, d}); },
+  pbStyle(b){ const d=top().d; if(d.style===b.dataset.v) return; d.style=b.dataset.v; d.types=null; d.blockTypes=null; d.schedule=null; render(); },
+  pbBlock(b){ const d=top().d; d.editBlock=+b.dataset.v; d.types=d.blockTypes[d.editBlock]; render(); },
   progView(){ const p=progCurrent(); if(!p) return; pushSheet({type:"progView", id:p.id}); },
   progRepeat(b){ const src=S.progs[b&&b.dataset.id] || progList()[0]; if(!src) return; const d=clone(src);
     Object.assign(d,{ id:null, ended:null, rev:0, created:null, name:src.name, start: wd(TODAY())<=2?monday(TODAY()):addDays(monday(TODAY()),7) });
@@ -1839,14 +1880,19 @@ Object.assign(A, {
     p.ended=trained?addDays(TODAY(),1):TODAY(); progSave(p); popSheet(); toast(trained?"Plan ended after today's session. Your weekly split applies from tomorrow.":"Plan ended. Your weekly split applies from today."); },
   pbGoal(b){ const d=top().d; d.goal=b.dataset.v; if(d.types) d.stale=true; render(); },
   pbMin(b){ const d=top().d; d.minutes=+b.dataset.v; if(d.types) d.stale=true; render(); },
-  pbWeeks(b){ top().d.weeks=+b.dataset.v; render(); },
+  pbWeeks(b){ const d=top().d; d.weeks=+b.dataset.v; if(d.style==="hyper"&&d.types){ d.types=null; d.blockTypes=null; d.schedule=null; } render(); },
   pbStart(b){ top().d.start=b.dataset.v; render(); },
   pbDay(b){ const d=top().d, i=+b.dataset.v; d.days=d.days.includes(i)?d.days.filter(x=>x!==i):d.days.concat([i]).sort((a,b)=>a-b);
     const opts=progSplitOpts(d); if(!opts.find(o=>o[0]===d.split)) d.split=null;
-    if(d.types){ if(d.types.length===d.days.length){ d.schedule={}; d.days.forEach((day,k)=>d.schedule[day]=k); } else { d.types=null; d.schedule=null; } } render(); },
-  pbSplit(b){ const d=top().d; if(d.split===b.dataset.v) return; d.split=b.dataset.v; d.types=null; d.schedule=null; render(); },
+    if(d.types){ if(d.types.length===d.days.length){ d.schedule={}; progDayOrder(d.days).forEach((day,k)=>d.schedule[day]=k); } else { d.types=null; d.blockTypes=null; d.schedule=null; } } render(); },
+  pbSplit(b){ const d=top().d; if(d.split===b.dataset.v) return; d.split=b.dataset.v; d.types=null; d.blockTypes=null; d.schedule=null; render(); },
   pbBuild(){ const d=top().d; progBuildTypes(d); render(); },
-  pbShuffle(b){ const d=top().d, t=d.types[+b.dataset.t], others=d.types.filter(x=>x!==t&&x.key===t.key).flatMap(x=>progTypeItems(x).map(i=>i.exId));
+  pbShuffle(b){ const d=top().d, t=d.types[+b.dataset.t];
+    if(t.style==="hyper"){ const used=new Set(d.types.filter(x=>x!==t).flatMap(x=>(x.items||[]).map(i=>i.exId)));
+      const prevB=d.blockTypes&&d.editBlock>0?(d.blockTypes[d.editBlock-1][+b.dataset.t]||{}).items:null;
+      const keepA=(t.items||[]).find(i=>i.lab==="A");
+      t.items=Coach.hyperSession(t.key, { userEx:S.ex, profile:profile(), used, prev:prevB||(keepA?[keepA]:null), shuffle:true }); render(); return; }
+    const others=d.types.filter(x=>x!==t&&x.key===t.key).flatMap(x=>progTypeItems(x).map(i=>i.exId));
     t.items=progGen(t, d, others.concat(t.items.map(i=>i.exId))); render(); },
   pbRm(b){ const t=top().d.types[+b.dataset.t]; t.items.splice(+b.dataset.i,1); render(); },
   pbSwap(b){ pushSheet({type:"progPick", t:+b.dataset.t, i:+b.dataset.i, q:""}); },
@@ -1854,11 +1900,12 @@ Object.assign(A, {
   ppChoose(b){ const s=top(), base=ui.sheets[ui.sheets.length-2], d=base.d, t=d.types[s.t], id=b.dataset.id;
     const old=s.i!=null?t.items[s.i]:null, slot=s.i!=null?s.i:t.items.length;
     const nx=Coach.prescribeSwap(id, old, { userEx:S.ex, days:{}, today:TODAY(), profile:profile(), goal:d.goal, slot });
-    const it={ exId:nx.exId, sets:nx.sets, reps:nx.reps, rir:nx.rir, rest:nx.rest, timed:!!nx.timed, kind:nx.kind };
+    const it= old&&old.lab ? Object.assign({}, old, { exId:nx.exId, timed:!!nx.timed, kind:nx.kind, reps:nx.timed?nx.reps:old.reps, rir:nx.timed?null:old.rir })
+      : { exId:nx.exId, sets:nx.sets, reps:nx.reps, rir:nx.rir, rest:nx.rest, timed:!!nx.timed, kind:nx.kind };
     if(s.i!=null) t.items[s.i]=it; else t.items.push(it);
     popSheet(); toast(old?`Swapped in ${exName(id)}`:`Added ${exName(id)}`); },
   pbSave(){ const s=top(), d=s.d; if(!d.types||!d.days.length){ toast("Build the sessions first."); return; }
-    const p=clone(d); delete p.stale; p.name=(String(d.name||"").trim()||progAutoName(d)).slice(0,50);
+    const p=clone(d); delete p.stale; delete p.editBlock; if(p.blockTypes&&p.blockTypes.length) p.types=p.blockTypes[0]; p.name=(String(d.name||"").trim()||progAutoName(d)).slice(0,50);
     if(!p.id){ p.id=rid("p"); p.created=Date.now();
       progList().filter(x=>x.id!==p.id && !x.ended && x.start<=progEnd(p) && progEnd(x)>=p.start).forEach(x=>{ if(x.start>=p.start){ delete S.progs[x.id]; Sync.remove("settings/prog-"+x.id); } else { x.ended=p.start; progSave(x); } }); }
     progSave(p); ui.sheets=[]; ui.tab="week"; ui.week=monday(p.start<TODAY()?TODAY():p.start); lsSet("rp-tab","week"); render(); window.scrollTo(0,0);

@@ -457,6 +457,57 @@ window.Coach = (function () {
     const g = generate({ request: R, days: {}, userEx: opts.userEx, today: opts.today, profile: opts.profile, favourites: opts.favourites, dislikes, seed: opts.seed });
     return g.items.map(it => ({ exId: it.exId, sets: it.sets, reps: it.reps, rir: it.rir, rest: it.rest, timed: !!it.timed, kind: it.kind }));
   }
+  // Muscle-building sessions with a fixed, evidence-based shape: two heavy lifts on their own (A, B),
+  // then two supersets (C1+C2, D1+D2) that pair opposite or unrelated muscles so neither set suffers.
+  // Each slot lists exercises best-first for a home gym; the first one your kit allows and that isn't
+  // already used elsewhere in the block is picked. Block 2 keeps the main lift (A) and rotates the rest.
+  const HYPER = {
+    push: [["A", ["x-bench", "x-db-bench", "x-inc-bb"], "6-8", 150, 2],
+      ["B", ["x-incdb", "x-ohp", "x-db-ohp-se", "x-inc-bb", "x-arnold", "x-lmpress"], "8-10", 120, 2],
+      ["C1", ["x-cfly", "x-cfly-lh", "x-inc-fly", "x-db-fly", "x-cfly-hl"], "10-15", 30, 1], ["C2", ["x-lat-cable", "x-lat", "x-lat-lean", "x-y-raise"], "12-15", 90, 1],
+      ["D1", ["x-oh-cb", "x-ohtri", "x-skull-db", "x-push-rope", "x-push"], "10-15", 30, 1], ["D2", ["x-ccrunch", "x-hlr", "x-rollout", "x-deadbug"], "10-15", 75, 1]],
+    pull: [["A", ["x-pullup", "x-pullup-w", "x-chinup", "x-pulldown", "x-pullup-n"], "6-10", 150, 2],
+      ["B", ["x-cs-row", "x-bbrow", "x-tbar", "x-pendlay", "x-meadows"], "8-10", 120, 2],
+      ["C1", ["x-straight-pd", "x-pulldown-1", "x-crow-1", "x-db-row"], "10-12", 30, 1], ["C2", ["x-rear-cb", "x-face", "x-rear-db", "x-lm-rearfly"], "12-15", 90, 1],
+      ["D1", ["x-inc-curl", "x-bayes", "x-bb-curl", "x-curl", "x-spider-curl", "x-preacher-db"], "10-12", 30, 1], ["D2", ["x-shrug-db", "x-shrug-bb"], "10-15", 75, 1]],
+    legs: [["A", ["x-squat", "x-front-sq", "x-pause-sq"], "6-8", 180, 2],
+      ["B", ["x-rdl", "x-db-rdl", "x-gm"], "8-10", 150, 2],
+      ["C1", ["x-bss", "x-db-lunge", "x-walk-lunge", "x-atg-split", "x-stepup"], "8-12", 30, 1], ["C2", ["x-legcurl-cb", "x-nordic", "x-band-legcurl"], "10-12", 90, 1],
+      ["D1", ["x-hipthrust", "x-bridge-bb", "x-sl-thrust"], "10-12", 30, 1], ["D2", ["x-calf", "x-calf-bb", "x-calf-sl"], "12-15", 75, 1]],
+    upper: [["A", ["x-incdb", "x-inc-bb", "x-db-bench", "x-bench"], "6-10", 150, 2],
+      ["B", ["x-crow", "x-db-row", "x-tbar", "x-cs-row", "x-meadows", "x-bbrow"], "8-10", 120, 2],
+      ["C1", ["x-db-ohp-se", "x-arnold", "x-lmpress", "x-db-ohp-st", "x-ohp"], "8-12", 30, 1], ["C2", ["x-pulldown", "x-pullup-n", "x-chinup", "x-pulldown-1"], "8-12", 90, 1],
+      ["D1", ["x-hammer", "x-cb-curl", "x-curl", "x-rope-hammer"], "10-12", 30, 1], ["D2", ["x-push-rope", "x-push", "x-skull-db", "x-kickback"], "10-15", 75, 1]],
+    lower: [["A", ["x-deadlift", "x-sumo", "x-rackpull"], "5-8", 180, 2],
+      ["B", ["x-front-sq", "x-goblet-he", "x-lmsquat", "x-bb-split"], "8-10", 150, 2],
+      ["C1", ["x-walk-lunge", "x-stepup", "x-db-lunge", "x-lat-lunge"], "10-12", 30, 1], ["C2", ["x-nordic", "x-legcurl-cb", "x-band-legcurl"], "8-12", 90, 1],
+      ["D1", ["x-hlr", "x-hkr", "x-pallof", "x-chop"], "10-15", 30, 1], ["D2", ["x-calf-seat", "x-calf-sl", "x-calf"], "12-20", 75, 1]],
+    full: [["A", ["x-squat", "x-front-sq", "x-goblet-he"], "6-8", 150, 2],
+      ["B", ["x-bench", "x-db-bench", "x-incdb"], "8-10", 120, 2],
+      ["C1", ["x-rdl", "x-db-rdl", "x-hipthrust"], "8-10", 30, 2], ["C2", ["x-pulldown", "x-pullup", "x-chinup"], "8-12", 90, 1],
+      ["D1", ["x-lat", "x-lat-cable"], "12-15", 30, 1], ["D2", ["x-inc-curl", "x-curl", "x-hammer"], "10-12", 75, 1]],
+  };
+  // opts: { userEx, profile, used:Set (ids taken elsewhere in this block), prev:[items] (same day last block), shuffle }
+  function hyperSession(type, opts) {
+    const T = HYPER[type] || HYPER.full, P = Object.assign({ equipment: DEFAULT_EQ }, opts.profile || {}), exPool = pool(opts.userEx);
+    const used = opts.used || new Set(), prev = {}; (opts.prev || []).forEach(it => { if (it.lab) prev[it.lab] = it.exId; });
+    const ok = id => { const x = exPool.get(id); return x && has(x.equip, P.equipment); };
+    return T.map(([lab, list, reps, rest, rir]) => {
+      let cands = list.filter(ok); if (!cands.length) cands = list.filter(id => exPool.has(id));
+      let pick;
+      if (lab === "A" && prev.A && cands.includes(prev.A)) pick = prev.A; // keep the main lift across blocks
+      else {
+        let pool2 = cands.filter(id => !used.has(id) && id !== prev[lab]);
+        if (!pool2.length) pool2 = cands.filter(id => id !== prev[lab]);
+        if (!pool2.length) pool2 = cands;
+        pick = opts.shuffle ? pool2[Math.floor(Math.random() * Math.min(3, pool2.length))] : pool2[0];
+      }
+      used.add(pick);
+      const x = exPool.get(pick) || {}, timed = /s$|m$|steps/.test(String(x.reps || ""));
+      return { exId: pick, lab, ss: lab.length > 1 ? lab[0] : null, sets: 3, reps: timed ? x.reps : reps, rir: timed ? null : rir, rest, timed, kind: x.kind || (lab === "A" || lab === "B" ? "c" : "i") };
+    });
+  }
+
   // Weight and aim for one exercise at a given prescription, from your logged history
   function prescribe(exId, sch, input) {
     const exPool = pool(input.userEx), x = exPool.get(exId); if (!x) return { weight: null, aim: null, last: null, note: null };
@@ -483,5 +534,5 @@ window.Coach = (function () {
       .map(o => ({ ...o, s: o.rec * 2 - o.vol })).sort((a, b) => b.s - a.s);
   }
   return { M, ALL, nameOf, listNames, parse, generate, alternatives, prescribeSwap, weekly, personalBests, suggestions, e1rm, musclesIn, metaFor, pool,
-    DAY_TYPES, SPLITS, SPLIT_NAMES, planSession, prescribe, historyFor, scheme };
+    DAY_TYPES, SPLITS, SPLIT_NAMES, planSession, prescribe, historyFor, scheme, hyperSession, HYPER };
 })();
