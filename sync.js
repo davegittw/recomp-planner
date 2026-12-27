@@ -13,6 +13,20 @@ window.Sync = (function () {
   let pushing = false, pulling = false, lastError = null;
   let persistTimer = null, pushTimer = null;
   const changeFns = [], statusFns = [];
+  migratePlans();
+
+  // Meal plans used to be saved as plans/<monday>, a kind the database rejects, which also blocked every
+  // other change in the same upload. They now live at settings/plan-<monday>; move any still on the phone.
+  function migratePlans() {
+    let moved = false;
+    for (const p of Object.keys(st.rec)) if (p.startsWith("plans/")) {
+      const to = "settings/plan-" + p.slice(6);
+      if (!(to in st.rec)) { st.rec[to] = st.rec[p]; st.pending[to] = ++rev + ":" + Date.now(); }
+      delete st.rec[p]; moved = true;
+    }
+    for (const p of Object.keys(st.pending)) if (p.startsWith("plans/")) { delete st.pending[p]; moved = true; }
+    if (moved) persistSoon();
+  }
 
   function blank() { return { rec: {}, pending: {}, cursor: null, lastSync: null, userId: null }; }
   function load() {
@@ -55,6 +69,8 @@ window.Sync = (function () {
     if (!paths.length) return;
     if (navigator.onLine === false) { emitStatus(); return; }
     pushing = true; emitStatus();
+    let refused = null;
+    const sent = p => { if (st.pending[p] === snap[p]) delete st.pending[p]; };
     try {
       for (let i = 0; i < paths.length; i += 200) {
         const rows = paths.slice(i, i + 200).map(p => {
@@ -62,13 +78,20 @@ window.Sync = (function () {
           return { user_id: user.id, kind, id, data: del ? null : st.rec[p], deleted: del };
         });
         const { error } = await sb.from("records").upsert(rows, { onConflict: "user_id,kind,id" });
-        if (error) throw error;
+        if (error && !/^2[23]/.test(error.code || "")) throw error;
+        if (error) { // the database refused the data itself: send one at a time so one bad record can't block the rest
+          for (const row of rows) {
+            const r = await sb.from("records").upsert([row], { onConflict: "user_id,kind,id" });
+            if (!r.error) sent(row.kind + "/" + row.id);
+            else if (/^2[23]/.test(r.error.code || "")) refused = r.error;
+            else throw r.error;
+          }
+        } else rows.forEach(r => sent(r.kind + "/" + r.id));
       }
-      for (const p of paths) if (st.pending[p] === snap[p]) delete st.pending[p];
-      lastError = null; persistNow();
+      lastError = refused ? friendly(refused) : null;
     } catch (e) {
       lastError = friendly(e);
-    } finally { pushing = false; emitStatus(); }
+    } finally { pushing = false; persistNow(); emitStatus(); }
     if (Object.keys(st.pending).length && !lastError) schedulePush();
   }
   async function pull() {
@@ -83,8 +106,9 @@ window.Sync = (function () {
         const { data, error } = await q;
         if (error) throw error;
         for (const r of data) {
-          const p = r.kind + "/" + r.id;
+          const old = r.kind === "plans", p = old ? "settings/plan-" + r.id : r.kind + "/" + r.id;
           if (!st.cursor || r.updated_at > st.cursor) st.cursor = r.updated_at;
+          if (old && (r.deleted || p in st.rec)) continue;
           if (p in st.pending) continue; // local edit not yet pushed wins
           if (r.deleted) { if (p in st.rec) { delete st.rec[p]; changed = true; } }
           else if (JSON.stringify(st.rec[p]) !== JSON.stringify(r.data)) { st.rec[p] = r.data; changed = true; }

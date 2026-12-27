@@ -50,9 +50,9 @@ const ui = { tab: lsGet("rp-tab","today"), lifeSeg: lsGet("rp-life","goals"), da
 
 /* ---------- persistence (local-first, see sync.js) ---------- */
 function loadS(){
-  S.ex=Sync.all("exercises"); S.foods=Sync.all("foods"); S.wo=Sync.all("workouts"); S.days=Sync.all("days"); S.plans=Sync.all("plans");
-  S.progs={}; S.goals={}; S.books={}; S.reviews={};
-  for(const [k,v] of Object.entries(Sync.all("settings"))){ if(!v||!v.id) continue;
+  S.ex=Sync.all("exercises"); S.foods=Sync.all("foods"); S.wo=Sync.all("workouts"); S.days=Sync.all("days");
+  S.plans={}; S.progs={}; S.goals={}; S.books={}; S.reviews={};
+  for(const [k,v] of Object.entries(Sync.all("settings"))){ if(k.startsWith("plan-")){ if(v) S.plans[k.slice(5)]=v; continue; } if(!v||!v.id) continue;
     if(k.startsWith("prog-")) S.progs[v.id]=v; else if(k.startsWith("goal-")) S.goals[v.id]=v; else if(k.startsWith("book-")) S.books[v.id]=v; else if(k.startsWith("review-")) S.reviews[v.id]=v; }
   if(typeof progCache!=="undefined") progCache.clear();
   const st=Sync.get("settings/main")||{};
@@ -62,7 +62,7 @@ function loadS(){
 }
 function bodyFor(path){
   if(path==="settings/main") return clone(S.settings);
-  if(path.startsWith("plans/")) return S.plans[path.slice(6)];
+  if(path.startsWith("settings/plan-")) return S.plans[path.slice(14)];
   if(path.startsWith("settings/prog-")) return S.progs[path.slice(14)];
   if(path.startsWith("days/")) return S.days[path.slice(5)];
   return null;
@@ -1480,7 +1480,7 @@ function planMeals(){
   mealsCache=M; mealsKey=key; return M;
 }
 function planPrefs(){ return Object.assign({ weekdayBreakfast:"idea:m-berries-yog", weekendBreakfast:"idea:m-eggs-toast", batch:true, fav:[], hide:[] }, S.settings.mealPrefs||{}); }
-function savePlan(plan){ S.plans[plan.week]=plan; Sync.put("plans/"+plan.week, plan); }
+function savePlan(plan){ S.plans[plan.week]=plan; Sync.put("settings/plan-"+plan.week, plan); }
 function curPlan(){ return S.plans[ui.planWeek]||null; }
 function refreshPlan(plan){ return Planner.recompute(plan, planMeals(), people()); }
 /* ingredient amounts */
