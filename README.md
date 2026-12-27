@@ -73,11 +73,11 @@ These are reference values. For branded products you buy often, add your own foo
 
 Runs on the phone with no AI service. It reads a plain-English request (muscles, time, goal, soreness, pain, kit limits, "improve my bench"), works out weekly sets per muscle (main muscles count 1 set, helpers half) and recovery from logged sessions, then picks exercises from the library for your kit. It rotates exercises away from the last session for the same muscles, and learns from what you log and what you swap out. Loads use double progression: weight goes up when every set hits the top of the rep range, and when the rep range changes it converts through an estimated max (Epley, counting RIR). Weight caps come from "Your kit" under Train › Muscles. If you mention pain, it leaves out exercises that load that area and suggests getting it checked; it never prescribes rehab.
 
-## Life: top 3, habits, goals, reading and the weekly review
+## Life: goals, reading and the weekly review
 
-- **Today** opens with an *Up next* card (the day's session, else your next priority or meal), then your **top 3** for the day (carry unfinished ones over from yesterday, optionally linked to a goal) and your **habits** with streaks. Stored on `days/<date>` as `prio` and `habits`.
-- **Life tab**: **goals** grouped by area with milestones and a target date (`settings/goal-<id>`), **habits** with a 5-week history (`settings/main` › `habits`), and **reading** (books, audiobooks, courses, podcasts) against a yearly target (`settings/book-<id>`). Body & progress lives here too.
-- **Plan tab** (the old Week tab) starts with the **weekly review**: due from Saturday to Monday, it summarises the week (sessions, average calories and protein, top-3 completion, weight trend, habits, milestones) and asks what went well, what got in the way, one focus and three things for next week. Stored as `settings/review-<monday>`.
+- **Today** opens with an *Up next* card (the day's session, else your next meal). The daily top 3 and habits were removed in December 2026; anything already saved stays on `days/<date>` (`prio`, `habits`) and `settings/main` (`habits`).
+- **Life tab**: **goals** grouped by area with milestones and a target date (`settings/goal-<id>`) and **reading** (books, audiobooks, courses, podcasts) against a yearly target (`settings/book-<id>`). Body & progress lives here too.
+- **Plan tab** (the old Week tab) starts with the **weekly review**: due from Saturday to Monday, it summarises the week (sessions, average calories and protein, weight trend, milestones) and asks what went well, what got in the way, one focus and three things for next week. Stored as `settings/review-<monday>`.
 
 ## Look
 
