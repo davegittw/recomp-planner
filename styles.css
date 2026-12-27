@@ -690,3 +690,7 @@ input.bare{flex:1;min-width:0;background:transparent!important;border:0!importan
 .ctitle .slab{vertical-align:4px}
 .restcard:not(.idle) .btn,.sbody .restcard:not(.idle) .btn{background:color-mix(in srgb,var(--bg) 16%,transparent)!important;color:var(--bg)!important;box-shadow:none}
 .restcard.idle .btn,.sbody .restcard.idle .btn{background:var(--sunk);color:var(--ink)}
+
+/* running tracker */
+.runli>svg{width:18px;height:18px;flex:none;color:var(--muted)}
+#rn-date{width:100%;min-width:0;min-height:44px;padding:10px 14px;border:1px solid transparent;border-radius:12px;background:var(--sunk);color:var(--ink);-webkit-appearance:none;appearance:none;text-align:left}

@@ -250,9 +250,10 @@ function vWeek(){
 }
 
 function vTrain(){
-  let h=head({ eyebrow:"Workouts & exercises", title:"Train" })+`<div class="stack" style="gap:16px">
-  <div class="top-row"><div class="seg" style="flex:1" role="tablist"><button class="${ui.trainSeg==="workouts"?"on":""}" data-act="seg" data-v="workouts">Workouts</button><button class="${ui.trainSeg==="exercises"?"on":""}" data-act="seg" data-v="exercises">Exercises</button><button class="${ui.trainSeg==="muscles"?"on":""}" data-act="seg" data-v="muscles">Muscles</button></div>
-  ${ui.trainSeg==="muscles"?"":`<button class="btn primary" data-act="${ui.trainSeg==="workouts"?"newWorkout":"newEx"}">+ New</button>`}</div>`;
+  let h=head({ eyebrow:ui.trainSeg==="running"?"Running":"Workouts & exercises", title:"Train" })+`<div class="stack" style="gap:16px">
+  <div class="top-row"><div class="seg" style="flex:1" role="tablist"><button class="${ui.trainSeg==="workouts"?"on":""}" data-act="seg" data-v="workouts">Workouts</button><button class="${ui.trainSeg==="exercises"?"on":""}" data-act="seg" data-v="exercises">Exercises</button><button class="${ui.trainSeg==="muscles"?"on":""}" data-act="seg" data-v="muscles">Muscles</button><button class="${ui.trainSeg==="running"?"on":""}" data-act="seg" data-v="running">Running</button></div></div>
+  ${ui.trainSeg==="workouts"||ui.trainSeg==="exercises"?`<button class="btn primary" data-act="${ui.trainSeg==="workouts"?"newWorkout":"newEx"}">+ New ${ui.trainSeg==="workouts"?"workout":"exercise"}</button>`:""}`;
+  if(ui.trainSeg==="running") return h+vRunning()+`</div>`;
   if(ui.trainSeg==="muscles") return h+vMuscles()+`</div>`;
   if(ui.trainSeg==="workouts"){
     const ws=sortedBy(S.wo);
@@ -1223,7 +1224,7 @@ function checkinStrip(date){
   if(date>TODAY()) return "";
   const d=day(date), b=d.body||{}, c=d.checkin||{}, runs=d.runs||[], km=runs.reduce((a,r)=>a+num(r.km),0);
   const ch=(f,lab,val)=>`<button class="ckchip ${val?"on":""}" data-act="ckOpen" data-f="${f}"><span class="label">${lab}</span><b>${val||"Add"}</b></button>`;
-  return `<section class="ckstrip" aria-label="Daily check-in">${ch("weight","Weight",b.weight?fmtW(b.weight,true):"")}${ch("waist","Waist",b.waist?n1(b.waist)+" cm":"")}${ch("feel","How you feel",c.sleep||c.energy?[c.sleep&&{poor:"Poor",ok:"OK",good:"Good"}[c.sleep],c.energy&&{low:"Low",ok:"OK",high:"High"}[c.energy]].filter(Boolean).join(" · "):"")}${ch("run","Run",runs.length?n1(km)+" km":"")}</section>`;
+  return `<section class="ckstrip" aria-label="Daily check-in">${ch("weight","Weight",b.weight?fmtW(b.weight,true):"")}${ch("waist","Waist",b.waist?n1(b.waist)+" cm":"")}${ch("feel","How you feel",c.sleep||c.energy?[c.sleep&&{poor:"Poor",ok:"OK",good:"Good"}[c.sleep],c.energy&&{low:"Low",ok:"OK",high:"High"}[c.energy]].filter(Boolean).join(" · "):"")}${ch("run","Run",runs.length?kmF(km)+" km":"")}</section>`;
 }
 function renderCheckin(s){
   const d=day(s.date), b=d.body||{}, c=d.checkin||{};
@@ -1242,17 +1243,63 @@ function renderCheckin(s){
     <div class="field"><span class="label">Energy</span>${seg("energy",[["low","Low"],["ok","OK"],["high","High"]])}</div>
     <button class="btn primary block" data-act="closeSheet">Done</button></div>`;
 }
+// find a run again by id, in case a sync has moved it since the sheet opened (very old runs may have no id)
+const runIdx = (d,e) => e.id ? (d.runs||[]).findIndex(r=>r.id===e.id) : ((d.runs||[])[e.i]?e.i:-1);
+const RUN_TYPES=["easy","long","tempo","intervals","race"];
+const cap1 = t => t?t[0].toUpperCase()+t.slice(1):"";
+const kmF = v => (Math.round(num(v)*100)/100).toString();
+const paceMin = p => { const t=Math.round(p*60); return Math.floor(t/60)+":"+pad(t%60); };
+const paceOf = r => num(r.km)>0&&num(r.min)>0 ? paceMin(num(r.min)/num(r.km))+" /km" : "";
+const durF = m => { const t=Math.round(num(m)*60), h=Math.floor(t/3600), mm=Math.floor(t/60)%60; return (h?h+":"+pad(mm):mm)+":"+pad(t%60); };
+const runLine = r => [r.min?durF(r.min):"", paceOf(r), r.hr?n0(r.hr)+" bpm":"", r.rpe?"effort "+r.rpe+"/10":""].filter(Boolean).join(" · ");
+const blankRun = () => ({km:"",min:"",sec:"",type:"easy",rpe:"",hr:"",note:""});
+const formMin = f => num(f.min)+num(f.sec)/60;
+function runPaceText(f){ const p=paceOf({km:f.km,min:formMin(f)}); return p?`Average pace ${p}`:"Add a distance and time to see your pace."; }
+function allRuns(){ const out=[]; for(const d of Object.keys(S.days)) (S.days[d].runs||[]).forEach((r,i)=>{ if(num(r.km)>0) out.push(Object.assign({},r,{date:d,i})); }); return out.sort((a,b)=>b.date.localeCompare(a.date)||b.i-a.i); }
+const sumKm = rs => rs.reduce((a,r)=>a+num(r.km),0);
+// Bests use the whole run's average pace, so they're a fair estimate rather than a measured split.
+function runBests(rs){ return [["5 km",5],["10 km",10],["Half marathon",21.0975],["Marathon",42.195]].map(([n,d])=>{ let b=null;
+  for(const r of rs) if(num(r.min)>0&&num(r.km)>=d*0.995){ const t=num(r.min)/num(r.km)*d; if(!b||t<b.t) b={t,r}; } return b&&{n,t:b.t,r:b.r}; }).filter(Boolean); }
+function runRow(r){ return `<button class="li runli" data-act="runEdit" data-date="${r.date}" data-i="${r.i}"><span class="main"><div class="nm">${kmF(r.km)} km · ${esc(cap1(r.type||"easy"))}</div><div class="sub">${esc([fmtDate(r.date)+(r.date.slice(0,4)!==TODAY().slice(0,4)?" "+r.date.slice(0,4):""),runLine(r)].filter(Boolean).join(" · "))}</div>${r.note?`<div class="sub">${esc(r.note)}</div>`:""}</span>${ICON.right}</button>`; }
+function vRunning(){
+  const today=TODAY(), rs=allRuns(), mon=monday(today), wk=rs.filter(r=>r.date>=mon&&r.date<=today), lw=rs.filter(r=>r.date>=addDays(mon,-7)&&r.date<mon), km=sumKm(wk), tgt=num(S.settings.runTarget);
+  const timed=wk.filter(r=>num(r.min)>0), avg=timed.length?paceOf({km:sumKm(timed),min:timed.reduce((a,r)=>a+num(r.min),0)}):"";
+  let h=`<button class="btn primary block" data-act="runNew">Log a run</button>
+  <section class="card"><div class="card-h"><h2>This week</h2><span class="spacer"></span><span class="num" style="font-size:24px;font-weight:600">${kmF(km)}<span class="muted" style="font-size:15px">${tgt?` / ${kmF(tgt)}`:""} km</span></span></div>
+    ${tgt?`<span class="bar big"><i style="width:${Math.min(100,km/tgt*100)}%"></i></span>`:""}
+    <div class="small muted">${wk.length} run${wk.length===1?"":"s"}${avg?` · ${avg} average`:""} · last week ${kmF(sumKm(lw))} km</div>
+    <div class="setbtns"><span class="small muted" style="flex:1">${tgt?(km>=tgt?"Weekly target reached.":`${kmF(tgt-km)} km to go`):"Set a weekly distance to aim for"}</span><label class="small muted">Target km <input id="run-tgt" type="number" inputmode="decimal" class="mini-in" min="0" max="300" step="any" value="${tgt||""}" placeholder="–" data-in="runTarget" aria-label="Weekly running target in kilometres"></label></div></section>`;
+  if(!rs.length) return h+`<div class="empty">No runs logged yet. Your weekly distance, pace trend and best times build up here as you add them.</div>`;
+  const bars=weeksBack(12,today).map(w=>{ const x=rs.filter(r=>r.date>=w&&r.date<=addDays(w,6)), k=sumKm(x); return { label:parse(w).getDate()+"/"+(parse(w).getMonth()+1), v:k, cls:"b3", tip:`Week of ${fmtDate(w).slice(4)}: ${kmF(k)} km in ${x.length} run${x.length===1?"":"s"}` }; });
+  h+=`<section class="card"><div class="card-h"><h2>Weekly distance</h2></div>${chartBars({ id:"rkm", label:"Kilometres run per week, last 12 weeks", bars, fmt:kmF, target:tgt?{y:tgt,label:"Target "+kmF(tgt)+" km"}:null })}</section>`;
+  const from=addDays(today,-83), pr=rs.filter(r=>num(r.min)>0&&r.date>=from&&r.date<=today).reverse();
+  if(new Set(pr.map(r=>r.date)).size>1){ const pts=pr.map(r=>({d:r.date,y:num(r.min)/num(r.km)}));
+    h+=`<section class="card"><div class="card-h"><h2>Pace</h2><span class="spacer"></span><span class="small muted">min per km · lower is faster</span></div>${chartLine({ id:"rpc", label:"Average pace of each run, last 12 weeks", from, to:today, fmt:paceMin, series:[{pts,kind:"line",cls:"ln2",endDot:true},{pts,kind:"dots",cls:"dot2",r:3.2}],
+      tips:pr.map(r=>({d:r.date,t:`${fmtDate(r.date)}: ${paceOf(r)}, ${kmF(r.km)} km ${r.type||"easy"}`})) })}</section>`; }
+  const bests=runBests(rs), long=rs.reduce((a,r)=>num(r.km)>num(a.km)?r:a), yr=today.slice(0,4), mo=today.slice(0,7);
+  const line=(n,v,sub)=>`<div class="li"><span class="main"><div class="nm">${n}</div><div class="sub">${sub}</div></span><span class="num" style="font-weight:600">${v}</span></div>`;
+  h+=`<section class="card"><div class="card-h"><h2>Bests and totals</h2></div><div class="list">${bests.map(b=>line(b.n,durF(b.t),`${fmtDate(b.r.date)} · from a ${kmF(b.r.km)} km run`)).join("")}
+    ${line("Longest run",kmF(long.km)+" km",fmtDate(long.date))}${line("This month",kmF(sumKm(rs.filter(r=>r.date.startsWith(mo))))+" km",`${rs.filter(r=>r.date.startsWith(mo)).length} runs`)}${line("This year",kmF(sumKm(rs.filter(r=>r.date.startsWith(yr))))+" km",`${rs.filter(r=>r.date.startsWith(yr)).length} runs`)}</div>
+    ${bests.length?`<div class="small muted">Best times use each run's average pace, so a fast 5 km inside a longer run won't show.</div>`:""}</section>`;
+  const lim=ui.runAll?rs.length:15;
+  h+=`<div class="label">All runs · ${rs.length}</div><div class="list">${rs.slice(0,lim).map(runRow).join("")}</div>${rs.length>lim?`<button class="btn ghost block" data-act="runMore">Show all ${rs.length}</button>`:""}`;
+  return h;
+}
 function renderRun(s){
-  const d=day(s.date), runs=d.runs||[], f=s.f;
-  const pace = (km,min)=> km>0&&min>0 ? (()=>{ const p=min/km; return Math.floor(p)+":"+pad(Math.round((p%1)*60))+" /km"; })() : "";
-  return sheetHead(`Runs · ${esc(fmtDate(s.date))}`)+`<div class="sbody">
-    ${runs.length?`<div class="list">${runs.map((r,i)=>`<div class="li"><span class="main"><div class="nm">${n1(r.km)} km · ${esc(r.type||"easy")}</div><div class="sub">${r.min?`${n0(r.min)} min · ${pace(num(r.km),num(r.min))}`:""}${r.rpe?` · effort ${esc(r.rpe)}/10`:""}</div></span><button class="btn ghost danger" data-act="runDel" data-i="${i}">Remove</button></div>`).join("")}</div>`:""}
-    <div class="grid2"><label class="field"><span class="label">Distance km</span><input id="rn-km" inputmode="decimal" value="${esc(f.km)}" data-in="runF" data-k="km" placeholder="5"></label>
-      <label class="field"><span class="label">Time minutes</span><input id="rn-min" inputmode="decimal" value="${esc(f.min)}" data-in="runF" data-k="min" placeholder="28"></label></div>
-    <div class="field"><span class="label">Type</span><div class="seg">${["easy","long","tempo","intervals"].map(t=>`<button class="${f.type===t?"on":""}" data-act="runType" data-v="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join("")}</div></div>
-    <div class="field"><span class="label">How hard (1–10, optional)</span><input id="rn-rpe" inputmode="numeric" value="${esc(f.rpe)}" data-in="runF" data-k="rpe" placeholder="6"></div>
+  const f=s.f, ed=s.edit, runs=ed?[]:allRuns().filter(r=>r.date===s.date);
+  const inp=(id,k,l,ph,mode)=>`<label class="field"><span class="label">${l}</span><input id="rn-${id}" inputmode="${mode||"decimal"}" value="${esc(f[k])}" data-in="runF" data-k="${k}" placeholder="${ph}" autocomplete="off"></label>`;
+  return sheetHead(ed?"Edit run":"Log a run")+`<div class="sbody">
+    <label class="field"><span class="label">Date</span><input type="date" id="rn-date" value="${esc(s.date)}" max="${TODAY()}" data-in="runDate"></label>
+    ${runs.length?`<div class="label">Already logged this day</div><div class="list">${runs.map(runRow).join("")}</div>`:""}
+    ${inp("km","km","Distance km","5")}
+    <div class="grid2">${inp("min","min","Minutes","28","numeric")}${inp("sec","sec","Seconds","30","numeric")}</div>
+    <div class="small muted" id="rn-pace" aria-live="polite">${runPaceText(f)}</div>
+    <div class="field"><span class="label">Type</span><div class="chips">${RUN_TYPES.map(t=>`<button class="chip ${f.type===t?"on":""}" data-act="runType" data-v="${t}">${cap1(t)}</button>`).join("")}</div></div>
+    <div class="grid2">${inp("rpe","rpe","Effort 1–10","optional","numeric")}${inp("hr","hr","Average heart rate","optional","numeric")}</div>
+    <label class="field"><span class="label">Notes</span><input id="rn-note" value="${esc(f.note)}" data-in="runF" data-k="note" maxlength="140" placeholder="Route, shoes, how it felt" autocomplete="off"></label>
     <div class="small muted">Hard runs count towards leg fatigue in the workout generator, so it won't stack a heavy leg session on top.</div>
-    <button class="btn primary block" data-act="runSave">Save run</button></div>`;
+    <button class="btn primary block" data-act="runSave">${ed?"Save changes":"Save run"}</button>
+    ${ed?`<button class="btn ghost danger block" data-act="runDel">${ui.confirm==="rundel"?"Tap again to delete":"Delete run"}</button>`:""}</div>`;
 }
 
 /* Progress tab */
@@ -1377,9 +1424,9 @@ function trainingCard(today){
 function runningCard(today){
   const wks=weeksBack(12,today), all=Progress.runs(S.days, addDays(monday(today),-77), today);
   const bars=wks.map(w=>{ const rs=Progress.runs(S.days,w,addDays(w,6)), km=rs.reduce((a,r)=>a+num(r.km),0); return { label:parse(w).getDate()+"/"+(parse(w).getMonth()+1), v:km, tip:`Week of ${fmtDate(w).slice(4)}: ${n1(km)} km in ${rs.length} run${rs.length===1?"":"s"}`, cls:"b3" }; });
-  const recent=all.slice(-5).reverse(), pace=r=>num(r.km)>0&&num(r.min)>0?(()=>{ const p=num(r.min)/num(r.km); return Math.floor(p)+":"+pad(Math.round((p%1)*60))+" /km"; })():"";
-  return `<section class="card"><div class="card-h"><h2>Running</h2><span class="spacer"></span><button class="btn ghost" data-act="ckOpen" data-f="run">+ Run</button></div>
-    ${all.length?chartBars({ id:"cr", label:"Kilometres per week", bars, fmt:v=>n1(v) })+`<div class="list">${recent.map(r=>`<div class="li"><span class="main"><div class="nm">${n1(r.km)} km ${esc(r.type||"easy")}</div><div class="sub">${fmtDate(r.date)}${r.min?` · ${n0(r.min)} min · ${pace(r)}`:""}</div></span></div>`).join("")}</div>`:`<div class="empty">No runs logged yet. Add them from the Run chip on Today.</div>`}</section>`;
+  const recent=all.slice(-5).reverse();
+  return `<section class="card"><div class="card-h"><h2>Running</h2><span class="spacer"></span><button class="btn ghost" data-act="runGo">Open tracker</button></div>
+    ${all.length?chartBars({ id:"cr", label:"Kilometres per week", bars, fmt:v=>n1(v) })+`<div class="list">${recent.map(r=>`<div class="li"><span class="main"><div class="nm">${kmF(r.km)} km ${esc(r.type||"easy")}</div><div class="sub">${esc([fmtDate(r.date),runLine(r)].filter(Boolean).join(" · "))}</div></span></div>`).join("")}</div>`:`<div class="empty">No runs logged yet. Add them under Train → Running, or from the Run chip on Today.</div>`}</section>`;
 }
 function nutritionCard(today){
   const wks=weeksBack(12,today), T=S.settings.targets;
@@ -1428,20 +1475,29 @@ Object.assign(A, {
   prPhase(b){ S.settings.goal=Object.assign({}, S.settings.goal||{}, {phase:b.dataset.v}); queueSave("settings/main"); render(); },
   prLift(b){ ui.lift=b.dataset.v; render(); },
   profSess(b){ P_().weeklySessions=+b.dataset.v; queueSave("settings/main"); render(); },
-  ckOpen(b){ const f=b.dataset.f; if(f==="run") pushSheet({type:"run", date:ui.tab==="today"?ui.date:TODAY(), f:{km:"",min:"",type:"easy",rpe:""}}); else pushSheet({type:"checkin", date:ui.tab==="today"?ui.date:TODAY(), focus:f});
+  ckOpen(b){ const f=b.dataset.f; if(f==="run") pushSheet({type:"run", date:ui.tab==="today"?ui.date:TODAY(), f:blankRun()}); else pushSheet({type:"checkin", date:ui.tab==="today"?ui.date:TODAY(), focus:f});
     setTimeout(()=>{ const id={weight:stMode()?"ck-st":"ck-kg", waist:"ck-waist", run:"rn-km"}[f]; const e=id&&document.getElementById(id); if(e) e.focus(); }, 350); },
   ckSet(b){ const s=top(), d=dayMut(s.date); d.checkin=Object.assign({}, d.checkin||{}); const k=b.dataset.k; d.checkin[k]=d.checkin[k]===b.dataset.v?undefined:b.dataset.v; queueSave("days/"+s.date); render(); },
   ckUnit(){ P_().wUnit=stMode()?"kg":"st"; queueSave("settings/main"); render(); },
   runType(b){ top().f.type=b.dataset.v; render(); },
-  runSave(){ const s=top(), f=s.f; if(!(num(f.km)>0)){ toast("Add the distance."); return; } const d=dayMut(s.date); d.runs=d.runs||[]; d.runs.push({ id:rid("r"), km:num(f.km), min:num(f.min)||null, type:f.type||"easy", rpe:num(f.rpe)||null }); queueSave("days/"+s.date); s.f={km:"",min:"",type:"easy",rpe:""}; toast("Run saved"); render(); },
-  runDel(b){ const s=top(), d=dayMut(s.date); d.runs.splice(+b.dataset.i,1); queueSave("days/"+s.date); render(); },
+  runNew(){ ui.confirm=null; pushSheet({type:"run", date:TODAY(), f:blankRun()}); },
+  runGo(){ ui.sheets=[]; ui.trainSeg="running"; lsSet("rp-seg","running"); ui.tab="train"; lsSet("rp-tab","train"); render(); window.scrollTo(0,0); },
+  runMore(){ ui.runAll=true; render(); },
+  runEdit(b){ const date=b.dataset.date, i=+b.dataset.i, r=(day(date).runs||[])[i]; if(!r) return; const t=Math.round(num(r.min)*60); ui.confirm=null; if(top()&&top().type==="run") ui.sheets.pop();
+    pushSheet({type:"run", date, edit:{date,i,id:r.id}, f:{km:String(r.km), min:t?String(Math.floor(t/60)):"", sec:t%60?String(t%60):"", type:r.type||"easy", rpe:r.rpe||"", hr:r.hr||"", note:r.note||""}}); },
+  runSave(){ const s=top(), f=s.f, e=s.edit; if(!(num(f.km)>0)){ toast("Add the distance."); return; }
+    if(!s.date||s.date>TODAY()){ toast("Pick today or an earlier date."); return; } if(num(f.sec)>=60){ toast("Seconds should be under 60."); return; } if(f.rpe!==""&&(num(f.rpe)<1||num(f.rpe)>10)){ toast("Effort is 1 to 10."); return; }
+    const run={ id:e&&e.id||rid("r"), km:Math.round(num(f.km)*1000)/1000, min:formMin(f)>0?Math.round(formMin(f)*1000)/1000:null, type:f.type||"easy", rpe:num(f.rpe)||null, hr:num(f.hr)||null, note:String(f.note||"").trim()||null };
+    if(e){ const o=dayMut(e.date), i=runIdx(o,e); if(i>=0){ if(e.date===s.date) o.runs[i]=run; else o.runs.splice(i,1); queueSave("days/"+e.date); } if(e.date===s.date&&i>=0){ ui.sheets.pop(); toast("Run updated"); render(); return; } }
+    const d=dayMut(s.date); d.runs=d.runs||[]; d.runs.push(run); queueSave("days/"+s.date); ui.sheets.pop(); toast(e?"Run updated":"Run saved"); render(); },
+  runDel(){ if(ui.confirm!=="rundel"){ ui.confirm="rundel"; render(); return; } ui.confirm=null; const e=top().edit, d=dayMut(e.date), i=runIdx(d,e); if(i>=0){ d.runs.splice(i,1); queueSave("days/"+e.date); } ui.sheets.pop(); toast("Run deleted"); render(); },
   photoOpen(b){ pushSheet({type:"photo", id:b.dataset.id}); },
   async photoDel(b){ const id=b.dataset.id; if(ui.confirm!=="ph:"+id){ ui.confirm="ph:"+id; render(); return; } ui.confirm=null; await photoDel(id); ui.photos=await photosAll(); ui.sheets.pop(); toast("Photo deleted"); render(); },
   exportJson(){ download(`recomp-planner-${TODAY()}.json`, JSON.stringify({ exported:new Date().toISOString(), exercises:S.ex, foods:S.foods, workouts:S.wo, days:S.days, settings:S.settings }, null, 1), "application/json"); },
   exportCsv(b){ const k=b.dataset.v, ds=Object.keys(S.days).sort(), pool=Coach.pool(S.ex); let rows;
     if(k==="workouts"){ rows=[["date","exercise","set","kg","reps","rir","done"]]; for(const d of ds) for(const [ex,rs] of Object.entries(S.days[d].log||{})) (rs||[]).forEach((r,i)=>rows.push([d,(pool.get(ex)||S.ex[ex]||{}).name||ex,i+1,r.w,r.r,r.rir,r.done?1:0])); }
     else if(k==="body"){ rows=[["date","weight_kg","waist_cm","bodyfat_pct_measured","sleep","energy"]]; for(const d of ds){ const b=S.days[d].body||{}, c=S.days[d].checkin||{}; if(b.weight||b.waist||b.bf||c.sleep||c.energy) rows.push([d,b.weight&&Math.round(b.weight*100)/100,b.waist,b.bf,c.sleep,c.energy]); } }
-    else if(k==="runs"){ rows=[["date","km","minutes","type","effort"]]; for(const d of ds) for(const r of S.days[d].runs||[]) rows.push([d,r.km,r.min,r.type,r.rpe]); }
+    else if(k==="runs"){ rows=[["date","km","minutes","type","effort","heart_rate","notes"]]; for(const d of ds) for(const r of S.days[d].runs||[]) rows.push([d,r.km,r.min,r.type,r.rpe,r.hr,r.note]); }
     else { rows=[["date","meal","food","qty","unit","kcal","protein_g","carbs_g","fat_g","eaten"]]; for(const d of ds) for(const m of S.days[d].meals||[]){ const x=macrosOf(m); rows.push([d,m.slot,m.name,m.qty,m.unit,Math.round(x.kcal),r1(x.p),r1(x.c),r1(x.f),m.eaten?1:0]); } }
     download(`recomp-${k}-${TODAY()}.csv`, csv(rows), "text/csv"); }
 });
@@ -1450,7 +1506,7 @@ Object.assign(IN, {
     if(stMode()){ const st=num($("#ck-st").value), lb=num($("#ck-lb").value); kg=(st||lb)?(st*14+lb)*LB:null; } else kg=num($("#ck-kg").value)||null;
     if(kg && (kg<30||kg>250)) return; if(kg) d.body.weight=Math.round(kg*100)/100; else delete d.body.weight; queueSave("days/"+s.date); },
   ckBody(el){ const s=top(), d=dayMut(s.date); d.body=Object.assign({}, d.body||{}); const v=num(el.value); if(v>0) d.body[el.dataset.k]=v; else delete d.body[el.dataset.k]; queueSave("days/"+s.date); },
-  runF(el){ top().f[el.dataset.k]=el.value; },
+  runF(el){ const f=top().f; f[el.dataset.k]=el.value; const p=document.getElementById("rn-pace"); if(p) p.textContent=runPaceText(f); },
   goalW(){ const G=S.settings.goal=S.settings.goal||{phase:"recomp"}; let kg; if(stMode()){ const st=num($("#g-st").value), lb=num($("#g-lb").value); kg=(st||lb)?(st*14+lb)*LB:null; } else kg=num($("#g-kg").value)||null; G.weight=kg?Math.round(kg*100)/100:null; queueSave("settings/main"); },
   goalWaist(el){ const G=S.settings.goal=S.settings.goal||{phase:"recomp"}; G.waist=num(el.value)||null; queueSave("settings/main"); },
   async photoAdd(el, ev){ if(ev.type!=="change") return; const f=el.files&&el.files[0]; if(!f) return; try{ const src=await shrink(f); await photoPut({ id:rid("ph"), date:TODAY(), src }); ui.photos=await photosAll(); toast("Photo saved on this phone"); render(); }catch(e){ toast("Couldn't read that photo."); } el.value=""; }
@@ -2183,6 +2239,8 @@ Object.assign(IN, {
   hName(el){ top().name=el.value; },
   bField(el){ top().d[el.dataset.k]=el.value; },
   bPct(el, ev){ top().d.pct=+el.value; if(ev.type==="change") render(); else { const l=el.closest(".field").querySelector(".label"); if(l) l.textContent="How far through · "+el.value+"%"; } },
+  runTarget(el, ev){ if(ev.type!=="change") return; S.settings.runTarget=Math.max(0,Math.min(300,num(el.value))); queueSave("settings/main"); render(); },
+  runDate(el, ev){ if(ev.type!=="change") return; top().date=el.value; render(); },
   readTarget(el, ev){ if(ev.type!=="change") return; const v=Math.max(1,Math.min(200,Math.round(num(el.value))||12)); S.settings.readTarget=v; queueSave("settings/main"); render(); },
   rvField(el){ top().d[el.dataset.k]=el.value; },
   rvNext(el){ const r=top().d; r.next=r.next||["","",""]; r.next[+el.dataset.i]=el.value; }

@@ -83,6 +83,9 @@ Runs on the phone with no AI service. It reads a plain-English request (muscles,
 
 Theme A, "clear and calm": white cards on a soft grey ground, one teal accent, Inter, and a labelled five-tab bar (Today, Plan, Train, Food, Life). The theme block is at the end of `styles.css`.
 
+## Running tracker
+Train → Running. Runs live in each day's record (`days/<date>`, `runs: [{id, km, min, type, rpe, hr, note}]`, `min` in decimal minutes), so the workout generator and weekly review use them too. The weekly target is `runTarget` in `settings/main`. Best times are worked out from each run's average pace.
+
 ## Training plans
 
 Week tab › **Create a training plan** builds a block of 1, 4 or 8 weeks. You pick the goal (build muscle, get stronger, fitness), your training days, session length and split; each day's session is built from the exercise library using only your kit (Train › Muscles › Your kit). Before starting you can swap, add or remove exercises, shuffle a day, or use one of your own workouts for a day.
